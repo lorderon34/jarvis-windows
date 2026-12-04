@@ -297,7 +297,7 @@ class Core:
             if text.casefold().startswith("/pesquisar "):
                 key = self.schedule("research",text.split(maxsplit=1)[1])
                 return f"Pesquisa {key} agendada. Consulte o resultado em Tarefas."
-            remind = re.fullmatch(r"(?:/lembrete|(?:jarvis[, ]+)?(?:me lembre|lembre-me)(?: em| daqui a)?)\s+(\d{1,6})\s*(s|segundos?|m|minutos?|h|horas?)\s*[, :]?\s*(.+)", text, re.I)
+            remind = re.fullmatch(r"(?:/lembrete|(?:jarvis[, ]+)?(?:me lembre|lembre-me)(?: em| daqui a)?)\s+(\d{1,6})\s*(segundos?|minutos?|horas?|[smh])(?:\s*[:,]\s*|\s+)(.+)", text, re.I)
             if remind:
                 amount, unit, message = remind.groups()
                 seconds = int(amount)*{"s":1,"m":60,"h":3600}[unit[0].lower()]

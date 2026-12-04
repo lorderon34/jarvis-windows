@@ -105,5 +105,6 @@ class CoordinatorTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.core.schedule("terminal_ps","")
         self.assertIn("Lembrete",self.core.chat("Me lembre em 3 minutos de alongar"))
+        self.assertEqual(self.core.jobs()[0]["arg"],"de alongar")
         self.assertEqual(self.core.jobs()[0]["kind"],"reminder")
 
