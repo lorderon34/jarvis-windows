@@ -12,6 +12,10 @@ Em outro Windows 11 x64, extraia o projeto e execute **Instalar.cmd**. A instala
 
 ## Primeira conversa
 
+O seletor ao lado do campo de mensagem oferece três destinos. **Local** usa o Ollama. **Internet** pesquisa termos no Bing ou lê o texto de uma página HTTPS pública. **Codex online** envia a mensagem atual ao Codex CLI autenticado, com pesquisa web ao vivo e consulta em pasta temporária. O primeiro envio pede autorização. O histórico, os arquivos do projeto e as memórias do J.A.R.V.I.S. ficam fora dessa consulta. O acesso online depende da conexão e, para o Codex, do plano e dos limites da conta.
+
+Para desenvolver, editar arquivos e executar testes em um projeto, abra **Agentes → Abrir projeto no aplicativo Codex** e escolha a pasta. A sessão abre no aplicativo oficial, com os plugins, conectores e permissões disponíveis naquela conta. Para usar o modo integrado em outro computador, instale uma versão do Codex CLI com suporte a busca web, execução efêmera e sandbox, e faça login. [Referência do Codex CLI](https://developers.openai.com/codex/cli/features)
+
 - Em **Conversa**, pergunte algo ou escolha um especialista no painel **Agentes**. Por exemplo, “@DEVELOPER explique este trecho de Python”. O chat aceita o contexto recente e recupera memórias pertinentes.
 - Use “Me lembre em 10 minutos de revisar o backup”. O painel **Tarefas** permite configurar prioridade, recorrência e cancelamento. A atividade mostra a execução e a bandeja exibe notificações quando a janela está recolhida.
 - Registre “/projeto Oficina | aguardando orçamento” e consulte “/projetos”. Use “/feedback prefiro respostas curtas” para ajustar as próximas conversas. Para corrigir ou excluir um registro, abra **Memória**. “/hábitos” resume os tipos de tarefa agendados.

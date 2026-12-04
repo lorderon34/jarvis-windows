@@ -26,7 +26,7 @@ from appearance import Reactor, STYLE, glyph
 ICON = Path(__file__).with_name("jarvis.ico")
 NAV_ICONS = [0xE8BD,0xE8FD,0xE8F1,0xE890,0xE902,0xE9D9,0xE713]
 
-LABELS = {"chat":"Conversa com o modelo","microphone":"Microfone","screen":"Captura da tela",
+LABELS = {"web":"Busca na web e leitura de páginas","codex":"Consulta ao Codex online","chat":"Conversa com o modelo","microphone":"Microfone","screen":"Captura da tela",
           "webcam":"Webcam","file_vision":"Leitura visual de arquivo","research":"Pesquisa na internet",
           "reminder":"Lembrete","diagnostics":"Diagnóstico","security":"Segurança do Windows",
           "list_files":"Listar arquivos","backup":"Backup em Documentos","open_app":"Abrir aplicativo",
@@ -252,14 +252,18 @@ class Window(QMainWindow):
         layout.addWidget(self.chat_area,1)
         for a,b in self.core.conversations():
             self.message("Você",a)
-            self.message("J.A.R.V.I.S.",b)
+            speaker = "Codex" if a.startswith("[Codex] ") else ("Internet" if a.startswith("[Internet] ") else "J.A.R.V.I.S.")
+            self.message(speaker,b)
         self.entry = QLineEdit()
         self.entry.setAccessibleName("Mensagem ao J.A.R.V.I.S.")
         self.entry.setMaxLength(12000)
         self.entry.setPlaceholderText("Escreva uma mensagem…")
         self.entry.returnPressed.connect(self.send)
         self.send_btn = button("Enviar",self.send,"accent")
-        layout.addLayout(row(self.entry,self.send_btn))
+        self.channel = combo([("local","Local"),("web","Internet"),("codex","Codex online")])
+        self.channel.setAccessibleName("Destino da mensagem")
+        self.channel.currentIndexChanged.connect(self.channel_changed)
+        layout.addLayout(row(self.channel,self.entry,self.send_btn))
         self.focus_entry = QShortcut(QKeySequence("Ctrl+L"),self)
         self.focus_entry.activated.connect(self.focus_chat)
         self.listen_btn = button("Ativar escuta",self.toggle_listen)
@@ -278,6 +282,7 @@ class Window(QMainWindow):
             self.notice("Envie ou limpe sua mensagem antes de consultar o estado do PC.")
             self.entry.setFocus()
             return
+        self.channel.setCurrentIndex(0)
         self.entry.setText("/status")
         self.send()
 
@@ -295,10 +300,30 @@ class Window(QMainWindow):
         color = "#b99e78" if who=="Você" else "#88d6cf"
         self.chatlog.append(f'<p><b style="color:{color}">{who}</b><br>{html.escape(str(text)).replace(chr(10),"<br>")}</p>')
 
+    def channel_changed(self):
+        mode = self.channel.currentData()
+        hints = {"local":"Escreva uma mensagem…","web":"Pesquise um assunto ou cole uma URL HTTPS…",
+                 "codex":"Enviar esta mensagem ao Codex da sua conta…"}
+        self.entry.setPlaceholderText(hints[mode])
+        self.entry.setFocus()
+
+    def open_codex_project(self):
+        folder = QFileDialog.getExistingDirectory(self,"Abrir pasta no aplicativo Codex")
+        if folder:
+            from online import open_project
+            self.run("codex_app",lambda:open_project(folder),lambda _:self.notice("Projeto enviado ao aplicativo Codex."))
+
     def send(self):
         text = self.entry.text().strip()
         if not text or "chat" in self.tasks:
             return
+        mode = self.channel.currentData()
+        if mode != "local" and not self.core.permissions().get(mode):
+            detail = ("A mensagem será enviada ao Codex usando sua conta." if mode=="codex" else
+                      "Termos de busca são enviados ao Bing. URLs são consultadas diretamente.")
+            if not self.ask(detail+" Permitir este recurso? Você pode revogar em Ajustes."):
+                return
+            self.permission_boxes[mode].setChecked(True)
         self.voice.silence()
         self.entry.clear()
         self.message("Você",text)
@@ -308,16 +333,19 @@ class Window(QMainWindow):
         def received(reply):
             if self.epoch != generation:
                 return
-            self.message("J.A.R.V.I.S.",reply)
+            self.message({"local":"J.A.R.V.I.S.","web":"Internet","codex":"Codex"}[mode],reply)
             self.feedback.setText("Pronto")
             if self.speak_check.isChecked():
                 self.voice.say(str(reply),self.lang.currentData())
-        self.run("chat",lambda:self.core.chat(text),received)
+        self.run("chat",lambda:self.core.chat(text) if mode=="local" else self.core.online_message(mode,text),received)
 
     def heard(self,text):
         if self.core.settings()["paused"] or not self.core.permissions()["microphone"]:
             return
         self.entry.setText(text)
+        if self.channel.currentData() != "local":
+            self.notice("Revise a transcrição e clique em Enviar para consultar o serviço online.")
+            return
         if "chat" in self.tasks:
             self.notice("Comando transcrito no campo de mensagem. Aguarde a resposta em andamento.")
         else:
@@ -333,13 +361,14 @@ class Window(QMainWindow):
 
     def build_jobs(self):
         layout = self.page("Tarefas")
-        self.kind = combo((k,LABELS[k]) for k in ("reminder","research","diagnostics","security","backup","list_files"))
+        self.kind = combo((k,LABELS[k]) for k in ("reminder","web","research","diagnostics","security","backup","list_files"))
         self.arg = QLineEdit()
         self.arg_label = QLabel()
         def update_arg():
             kind = self.kind.currentData()
             label,hint = {"reminder":("Mensagem","O que você quer lembrar?"),
-                          "research":("Pesquisa","O que você quer pesquisar?"),
+                          "research":("Pesquisa","O que você quer pesquisar na Wikipédia?"),
+                          "web":("Consulta","Assunto para buscar ou endereço HTTPS"),
                           "backup":("Origem","Pasta ou arquivo em Documentos"),
                           "list_files":("Pasta","Caminho relativo a Documentos")}.get(kind,("Detalhes","Este diagnóstico dispensa detalhes."))
             self.arg_label.setText(label)
@@ -480,6 +509,7 @@ class Window(QMainWindow):
 
     def build_agents(self):
         layout = self.page("Agentes")
+        layout.addWidget(button("Abrir projeto no aplicativo Codex…",self.open_codex_project))
         agents = QListWidget()
         for name,desc in AGENTS.items():
             agents.addItem(name + "    ·    " + desc)
@@ -538,11 +568,13 @@ class Window(QMainWindow):
         from advanced import LABELS as advanced_labels
         labels = {**LABELS, **{k:v[0] for k,v in advanced_labels.items()}}
         grid = QGridLayout()
+        self.permission_boxes = {}
         for n,(kind,enabled) in enumerate(sorted(self.core.permissions().items())):
             check = QCheckBox(labels.get(kind,kind))
             check.setChecked(enabled)
             check.toggled.connect(lambda b,k=kind:self.permission(k,b))
             grid.addWidget(check,n//2,n%2)
+            self.permission_boxes[kind] = check
         layout.addLayout(grid)
         layout.addStretch()
 

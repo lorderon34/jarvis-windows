@@ -20,9 +20,9 @@ from storage import Store, protect, reveal
 import windows_tools
 from advanced import LABELS
 
-QUEUED = {"reminder", "diagnostics", "security", "backup", "list_files", "research"}
+QUEUED = {"reminder", "diagnostics", "security", "backup", "list_files", "research", "web"}
 INTERACTIVE = {"open_app", "create_folder", "volume"} | set(LABELS)
-DEFAULT_PERMISSIONS = dict.fromkeys(QUEUED | INTERACTIVE | {"chat", "screen", "webcam", "file_vision", "microphone"}, False)
+DEFAULT_PERMISSIONS = dict.fromkeys(QUEUED | INTERACTIVE | {"chat", "screen", "webcam", "file_vision", "microphone", "codex"}, False)
 DEFAULT_PERMISSIONS.update(chat=True, reminder=True, diagnostics=True)
 DEFAULT_SETTINGS = {"mode": "balanced", "max_seconds": 120, "retries": 2, "respect_games": True}
 FINAL = {"done", "failed", "cancelled", "review"}
@@ -321,6 +321,23 @@ class Core:
                 self._log("Resposta do modelo local recebida.")
             return reply
 
+    def online_message(self, mode, text):
+        if mode not in {"codex","web"}:
+            raise ValueError("Modo online desconhecido.")
+        text = checked(text,12000 if mode=="codex" else 2048)
+        generation = self.generation
+        self._check(mode)
+        self._log("Consulta iniciada · "+mode)
+        reply = self._execute(mode,text,object())
+        label = "Codex" if mode=="codex" else "Internet"
+        with self.lock:
+            self._check(mode)
+            if generation != self.generation:
+                raise InterruptedError("Consulta interrompida.")
+            self.store.write("INSERT INTO turns(pair) VALUES(?)",(protect([f"[{label}] {text}",reply]),))
+            self._log("Consulta concluída · "+mode)
+        return reply
+
     def vision(self, source):
         kind = source if source in {"screen", "webcam"} else "file_vision"
         self._check(kind)
@@ -464,7 +481,7 @@ class Core:
             if self.store.get("paused", False) or self.closed.is_set():
                 return False
             game = self.settings().get("respect_games",True) and fullscreen_session()
-            rows = self.store.rows("SELECT * FROM jobs WHERE state='pending' AND due<=? AND (?=0 OR kind NOT IN ('backup','research','diagnostics','security')) ORDER BY priority ASC,due,id LIMIT 1", (time.time(),int(game)))
+            rows = self.store.rows("SELECT * FROM jobs WHERE state='pending' AND due<=? AND (?=0 OR kind NOT IN ('backup','research','web','diagnostics','security')) ORDER BY priority ASC,due,id LIMIT 1", (time.time(),int(game)))
             if not rows:
                 return False
             job = rows[0]
