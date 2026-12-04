@@ -19,7 +19,8 @@ from voice import Voice, profile_file
 
 
 from pathlib import Path
-from PySide6.QtCore import QSize
+from PySide6.QtCore import QSize, QDateTime
+from PySide6.QtWidgets import QDateTimeEdit
 from PySide6.QtGui import QKeySequence, QShortcut
 from appearance import Reactor, STYLE, glyph
 
@@ -377,14 +378,31 @@ class Window(QMainWindow):
         self.kind.currentIndexChanged.connect(update_arg)
         update_arg()
         self.delay = spin(0,525600,0," min")
+        self.when_mode = combo([("delay","Daqui a"),("date","Data e hora")])
+        self.when_value = QStackedWidget()
+        self.when_value.addWidget(self.delay)
+        self.when_date = QDateTimeEdit(QDateTime.currentDateTime().addSecs(3600))
+        self.when_date.setDisplayFormat("dd/MM/yyyy HH:mm")
+        self.when_date.setCalendarPopup(True)
+        self.when_date.setAccessibleName("Data e hora local da tarefa")
+        self.when_value.addWidget(self.when_date)
+        self.when_mode.currentIndexChanged.connect(self.when_value.setCurrentIndex)
         self.interval = spin(0,525600,0," min")
         self.priority = spin(0,9,5)
         form = QFormLayout()
-        for label,widget in [("Tipo",self.kind),(self.arg_label,self.arg),("Executar em",self.delay),
+        for label,widget in [("Tipo",self.kind),(self.arg_label,self.arg),("Executar",row(self.when_mode,self.when_value)),
                              ("Repetir a cada (0 = uma vez)",self.interval),("Prioridade (0 = urgente)",self.priority)]:
             form.addRow(label,widget)
         layout.addLayout(form)
         layout.addWidget(button("Agendar tarefa",self.schedule,"accent"))
+        self.jobdata = {}
+        self.task_search = QLineEdit()
+        self.task_search.setPlaceholderText("Buscar por assunto, tipo ou número…")
+        self.task_search.setAccessibleName("Buscar tarefas")
+        self.task_search.setClearButtonEnabled(True)
+        self.task_state = combo([("all","Todos os estados"),*STATUS.items()])
+        self.task_state.setAccessibleName("Filtrar tarefas por estado")
+        layout.addLayout(row(self.task_search,self.task_state))
         self.joblist = QListWidget()
         layout.addWidget(self.joblist,1)
         self.joblist.currentItemChanged.connect(lambda *_:self.show_job())
@@ -392,7 +410,8 @@ class Window(QMainWindow):
         self.job_result.setMaximumHeight(115)
         layout.addWidget(self.job_result)
         layout.addWidget(button("Cancelar tarefa selecionada",self.cancel_job))
-        self.jobdata = {}
+        self.task_search.textChanged.connect(self.render_jobs)
+        self.task_state.currentIndexChanged.connect(self.render_jobs)
         self.direct = combo((k,LABELS[k]) for k in ("open_app","create_folder","volume"))
         self.direct_arg = QLineEdit()
         hints = {"open_app":"Calculadora, bloco de notas, explorador ou configurações",
@@ -410,7 +429,15 @@ class Window(QMainWindow):
 
     def schedule(self):
         try:
-            key = self.core.schedule(self.kind.currentData(),self.arg.text(),self.delay.value()*60,
+            delay = self.delay.value()*60
+            if self.when_mode.currentData()=="date":
+                date = self.when_date.dateTime()
+                # Schedule the displayed minute, independently of hidden seconds.
+                target = date.toSecsSinceEpoch() - date.time().second()
+                delay = target - time.time()
+                if not date.isValid() or delay <= 0:
+                    raise ValueError("Escolha uma data e hora no futuro.")
+            key = self.core.schedule(self.kind.currentData(),self.arg.text() if self.arg.isEnabled() else "",delay,
                                      self.interval.value()*60,self.priority.value())
             self.feedback.setText(f"Tarefa {key} agendada.")
             self.refresh()
@@ -420,6 +447,32 @@ class Window(QMainWindow):
     def selected_job(self):
         item = self.joblist.currentItem()
         return item.data(Qt.ItemDataRole.UserRole) if item else None
+
+    def render_jobs(self,*_):
+        old = self.selected_job()
+        words = self.task_search.text().casefold().split()
+        state = self.task_state.currentData()
+        self.joblist.clear()
+        self.job_result.clear()
+        for job in self.jobdata.values():
+            if state != "all" and job["state"] != state:
+                continue
+            kind = LABELS.get(job["kind"],job["kind"])
+            subject = " ".join(str(job.get("arg") or "").split())
+            due = datetime.fromtimestamp(job["due"]).strftime("%d/%m/%Y %H:%M")
+            status = STATUS.get(job["state"],job["state"])
+            details = f"#{job['id']}  {kind} · {subject} · {status} · {due}"
+            if not all(word in details.casefold() for word in words):
+                continue
+            label = f"{kind} · {subject[:75]}" if subject else kind
+            item = QListWidgetItem(f"#{job['id']}  {label}   ·   {status}   ·   {due}")
+            item.setToolTip(details)
+            item.setData(Qt.ItemDataRole.UserRole,job["id"])
+            self.joblist.addItem(item)
+            if old == job["id"]:
+                self.joblist.setCurrentItem(item)
+        if self.joblist.count()==0:
+            self.job_result.setPlainText("Nenhuma tarefa corresponde aos filtros." if words or state!="all" else "Nenhuma tarefa agendada.")
 
     def show_job(self):
         data = self.jobdata.get(self.selected_job(),{})
@@ -695,16 +748,8 @@ class Window(QMainWindow):
                 widget.setToolTip(str(status.get("temp_source") or "Sensor indisponível"))
         new_jobs = {j["id"]:j for j in jobs}
         if self.jobdata != new_jobs:
-            old = self.selected_job()
             self.jobdata = new_jobs
-            self.joblist.clear()
-            for j in jobs:
-                due = datetime.fromtimestamp(j["due"]).strftime("%d/%m %H:%M")
-                item = QListWidgetItem(f"#{j['id']}  {LABELS.get(j['kind'],j['kind'])}   ·   {STATUS.get(j['state'],j['state'])}   ·   {due}")
-                item.setData(Qt.ItemDataRole.UserRole,j["id"])
-                self.joblist.addItem(item)
-                if old == j["id"]:
-                    self.joblist.setCurrentItem(item)
+            self.render_jobs()
         if history != self.previous_events:
             self.show_events(history)
             if self.previous_events is not None:

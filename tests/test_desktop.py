@@ -107,3 +107,24 @@ class DesktopTests(unittest.TestCase):
         with patch.object(self.ui,"ask",return_value=True):
             self.ui.clear_chat()
         self.assertEqual(self.ui.chat_area.currentWidget(),self.ui.empty_chat)
+
+    def test_calendar_and_task_filters(self):
+        from PySide6.QtCore import QDateTime
+        date = QDateTime.currentDateTime().addDays(1)
+        self.ui.when_mode.setCurrentIndex(1)
+        self.ui.when_date.setDateTime(date)
+        self.ui.arg.setText("Revisar orçamento")
+        self.ui.schedule()
+        self.drain()
+        task, = self.core.jobs()
+        self.assertAlmostEqual(task["due"],date.toSecsSinceEpoch()-date.time().second(),delta=1)
+        self.assertIn("Revisar orçamento",self.ui.joblist.item(0).text())
+        self.ui.task_search.setText("orçamento revisar")
+        self.assertEqual(self.ui.joblist.count(),1)
+        self.ui.task_state.setCurrentIndex(self.ui.task_state.findData("cancelled"))
+        self.assertEqual(self.ui.joblist.count(),0)
+        self.assertIn("filtros",self.ui.job_result.toPlainText())
+        self.ui.when_date.setDateTime(date.addDays(-2))
+        self.ui.schedule()
+        self.assertIn("futuro",self.ui.feedback.text())
+        self.assertEqual(len(self.core.jobs()),1)
