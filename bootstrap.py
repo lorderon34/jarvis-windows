@@ -109,7 +109,8 @@ def install(root, skip_models, no_shortcut):
                 "import sys,win32com.client; from win32com.shell import shell,shellcon; from pathlib import Path; "
                 "d=Path(shell.SHGetFolderPath(0,shellcon.CSIDL_PROGRAMS,None,0)); "
                 "s=win32com.client.Dispatch('WScript.Shell').CreateShortcut(str(d/'J.A.R.V.I.S.lnk')); "
-                "s.TargetPath=sys.argv[1]; s.IconLocation=sys.argv[2]+',0'; s.WorkingDirectory=str(Path(sys.argv[1]).parent); s.Save()"),launcher,root / "jarvis.ico"],check=True)
+                "s.TargetPath=sys.argv[1]; s.IconLocation=sys.argv[2]+',0'; s.WorkingDirectory=str(Path(sys.argv[1]).parent); s.Save(); "
+                "from windows_identity import identify_shortcut; identify_shortcut(d/'J.A.R.V.I.S.lnk')"),launcher,root / "jarvis.ico"],cwd=release,check=True)
         print("Aplicativo instalado em",root,flush=True)
         if not skip_models:
             setup_models(exe, release)

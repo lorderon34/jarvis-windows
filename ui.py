@@ -747,11 +747,15 @@ class Window(QMainWindow):
 
 def main():
     from core import Core
+    from windows_identity import identify_process, identify_window
+    identify_process()
     app = QApplication.instance() or QApplication(sys.argv)
     app.setStyle("Fusion")
     app.setStyleSheet(STYLE)
     app.setApplicationName("J.A.R.V.I.S.")
+    app.setWindowIcon(QIcon(str(ICON)))
     window = Window(Core())
+    identify_window(int(window.winId()))
     window.show()
     return app.exec()
 
